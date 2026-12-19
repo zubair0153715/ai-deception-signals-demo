@@ -4,7 +4,7 @@ const L=window.SignalLogic, KB=window.KnowledgeBase;
 const $=id=>document.getElementById(id);
 const video=$('video'), overlay=$('overlay'), octx=overlay.getContext('2d');
 const wave=$('wave'), wctx=wave.getContext('2d');
-let mode=null, rafId=null, stream=null, audioCtx=null, analyser=null, faceMesh=null;
+let mode=null, rafId=null, stream=null, audioCtx=null, analyser=null, faceMesh=null, mediaSrc=null, audioGen=0;
 let blinkTimes=[], wasClosed=false, headHist=[], pitchHist=[], volHist=[], gazeHist=[];
 let startTime=0, scenarioTimer=null;
 
@@ -42,7 +42,7 @@ KB.TOPICS.forEach((t,i)=>{
 });
 
 function setStatus(t){$('status').textContent=t;}
-function resetData(){blinkTimes=[];headHist=[];pitchHist=[];volHist=[];gazeHist=[];wasClosed=false;startTime=performance.now();}
+function resetData(){blinkTimes=[];headHist=[];pitchHist=[];volHist=[];gazeHist=[];wasClosed=false;startTime=performance.now();Object.keys(raw).forEach(k=>delete raw[k]);$('scoreNum').textContent='–';$('scoreLabel').textContent='No data yet';updateDashboard();}
 
 function updateDashboard(){
   const norm=L.normalise({
@@ -155,7 +155,7 @@ function onFaceResults(res){
   if(L.isBlink(ear)&&!wasClosed){blinkTimes.push(now);wasClosed=true;}
   if(!L.isBlink(ear))wasClosed=false;
   blinkTimes=blinkTimes.filter(t=>now-t<60000);
-  raw.blink=L.blinkRatePerMin(blinkTimes,Math.min(60000,now-startTime)||1);
+  raw.blink=L.blinkRatePerMin(blinkTimes,Math.max(8000,Math.min(60000,now-startTime)));
   // gaze from iris if refined landmarks present (468+), else eye-centre proxy
   if(lm.length>473){
     const g=L.gazeEstimate(lm[468],lm[33],lm[133],lm[159],lm[145]);
@@ -183,21 +183,25 @@ async function pumpFrames(){
 }
 function startAudio(streamOrEl){
   try{
-    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
     analyser=audioCtx.createAnalyser();analyser.fftSize=4096;
-    const src=streamOrEl instanceof MediaStream
-      ?audioCtx.createMediaStreamSource(streamOrEl)
-      :audioCtx.createMediaElementSource(streamOrEl);
+    let src;
+    if(streamOrEl instanceof MediaStream){src=audioCtx.createMediaStreamSource(streamOrEl);}
+    else{
+      // createMediaElementSource may be called only once per element, ever.
+      if(!mediaSrc)mediaSrc=audioCtx.createMediaElementSource(streamOrEl);
+      src=mediaSrc;try{src.disconnect();}catch(e){}
+    }
     src.connect(analyser);
     if(!(streamOrEl instanceof MediaStream))analyser.connect(audioCtx.destination);
-    const buf=new Float32Array(analyser.fftSize);
+    const buf=new Float32Array(analyser.fftSize);const gen=++audioGen;
     (function audioLoop(){
-      if(!analyser)return;
+      if(!analyser||gen!==audioGen)return;
       analyser.getFloatTimeDomainData(buf);
       let rms=0;for(let i=0;i<buf.length;i++)rms+=buf[i]*buf[i];
       rms=Math.sqrt(rms/buf.length);
-      volHist.push(rms);if(volHist.length>120)volHist.shift();
-      raw.volume=L.std(volHist);
+      if(rms>0.01){volHist.push(rms);if(volHist.length>120)volHist.shift();raw.volume=L.std(volHist);}
       const pitch=L.estimatePitch(buf,audioCtx.sampleRate);
       if(pitch>0){pitchHist.push(pitch);if(pitchHist.length>120)pitchHist.shift();raw.pitch=L.std(pitchHist);}
       // waveform
@@ -246,7 +250,7 @@ function stopAll(){
   mode=null;
   if(rafId)cancelAnimationFrame(rafId);
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
-  if(audioCtx){audioCtx.close().catch(()=>{});audioCtx=null;analyser=null;}
+  if(audioCtx){audioCtx.suspend().catch(()=>{});analyser=null;audioGen++;}
   video.pause();video.srcObject=null;
   octx.clearRect(0,0,overlay.width,overlay.height);
   $('liveBadge').style.display='none';
