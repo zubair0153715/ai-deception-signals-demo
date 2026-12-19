@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Deception Signals Demo — signals only, not a lie detector</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0a0e14;color:#e6edf3;font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid #1f2937;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  h1{font-size:20px;letter-spacing:.5px}
+  h1 span{color:#38bdf8}
+  .honest{background:#3b2f0b;border:1px solid #a16207;color:#fde68a;padding:10px 20px;font-size:14px;line-height:1.5}
+  .honest b{color:#fbbf24}
+  main{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;padding:16px 20px;max-width:1300px;margin:0 auto}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .panel{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:16px}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:12px}
+  .stage{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:4/3}
+  video,canvas.overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  canvas.overlay{pointer-events:none}
+  .live{position:absolute;top:10px;left:10px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;letter-spacing:1px;display:none}
+  .claim{margin-top:12px;background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:10px 12px;font-size:15px}
+  .claim small{display:block;color:#64748b;font-size:11px;letter-spacing:1px;margin-bottom:4px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{background:#1e293b;color:#e6edf3;border:1px solid #334155;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+  button:hover{background:#273549}
+  button.primary{background:#0369a1;border-color:#0284c7}
+  button.active{background:#0369a1;border-color:#38bdf8}
+  .signal{margin-bottom:12px}
+  .signal .row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+  .signal .val{color:#38bdf8;font-variant-numeric:tabular-nums}
+  .bar{height:8px;background:#1e293b;border-radius:4px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#eab308,#ef4444);background-size:300px 100%;transition:width .3s}
+  .signal small{color:#64748b;font-size:12px}
+  #wave{width:100%;height:70px;background:#0f172a;border:1px solid #1e293b;border-radius:8px}
+  .verdict{text-align:center;padding:8px 0}
+  .score{font-size:56px;font-weight:800;color:#38bdf8;font-variant-numeric:tabular-nums}
+  .score small{font-size:18px;color:#64748b}
+  .verdict .label{font-size:16px;margin:4px 0}
+  .verdict .note{color:#94a3b8;font-size:13px;line-height:1.5}
+  .analysing{color:#38bdf8;font-size:13px;letter-spacing:2px;min-height:18px}
+  footer{padding:16px 20px;color:#64748b;font-size:13px;line-height:1.6;max-width:1300px;margin:0 auto}
+  a{color:#38bdf8}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Deception <span>Signals</span> Demo</h1>
+  <div class="analysing" id="status">READY</div>
+</header>
+<div class="honest">
+  <b>DEMO — signals only, not a lie detector.</b>
+  This page measures real browser signals: face landmarks, gaze estimate, blink rate, head movement, voice pitch and volume.
+  It cannot tell if anyone is lying. Published AI deception-detection accuracy is about <b>54–60%</b> — barely above chance.
+  The score below is an <b>illustrative signal-deviation score</b>, not a lie probability. No 100% accuracy claim. Nothing is uploaded; everything runs in your browser.
+</div>
+<main>
+  <section class="panel">
+    <h2>Video + voice &gt; signal analysis</h2>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay" class="overlay" width="640" height="480"></canvas>
+      <div class="live" id="liveBadge">DEMO</div>
+    </div>
+    <div class="claim"><small>SCENARIO / CLAIM BEING SPOKEN</small><span id="claimText">Pick a sample scenario, use your webcam, or upload a video.</span></div>
+    <div class="controls" id="scenarioBtns"></div>
+    <div class="controls">
+      <button class="primary" id="webcamBtn">Use webcam + mic</button>
+      <button id="uploadBtn">Upload video</button>
+      <input type="file" id="fileInput" accept="video/*" hidden>
+      <button id="stopBtn">Stop</button>
+    </div>
+  </section>
+  <section>
+    <div class="panel">
+      <h2>Measured signals</h2>
+      <div id="signals"></div>
+      <h2 style="margin-top:16px">Voice waveform</h2>
+      <canvas id="wave" width="560" height="70"></canvas>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>Signal score (illustrative)</h2>
+      <div class="verdict">
+        <div class="score"><span id="scoreNum">–</span><small> / 100</small></div>
+        <div class="label" id="scoreLabel">No data yet</div>
+        <p class="note">Deviation from a calm baseline across the measured signals.
+        A high score means signals moved a lot. It does <b>not</b> mean the person lied.
+        Stress, acting, illness and camera angle all move these signals.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  Built by Zubair Ali (2nd-year Pharm-D student, SMBBMU Larkana) as a portfolio demo.
+  Face landmarks: MediaPipe FaceMesh (468 points) in the browser. Voice pitch: autocorrelation on Web Audio.
+  Sample scenarios are synthetic animations with synthetic signal data — no real person, no real clip.
+  Webcam/upload mode measures your actual signals locally; no data leaves your device.
+  Source: <a href="https://github.com/zubair0153715/ai-deception-signals-demo">github.com/zubair0153715/ai-deception-signals-demo</a>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="logic.js"></script>
+<script src="knowledge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
